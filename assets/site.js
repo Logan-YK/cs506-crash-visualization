@@ -33,6 +33,7 @@ let data;
 let catalogById;
 let baseline;
 let activeSection;
+const overviewChoices = new Map();
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -191,6 +192,99 @@ function describeFields(entry, other) {
   return card;
 }
 
+function featurePlot(host, groups, testAP, apScale = testAP) {
+  const upper = Math.max(...groups.flatMap(group => group.series.map(series => series.high ?? series.score)));
+  const max = apScale ? Math.min(1, Math.max(.5, Math.ceil(upper * 10) / 10)) : 1;
+  drawTracks(host, groups, {max, divisions: 5, guide: testAP ? baseline : undefined, tick: value => Number(value.toFixed(2))});
+}
+
+function featureChart(label) {
+  const chart = element("div", "track-chart feature-chart");
+  chart.setAttribute("role", "group");
+  chart.setAttribute("aria-label", label);
+  chart.setAttribute("aria-live", "polite");
+  return chart;
+}
+
+function scoreSeries(row, key, series = {}) {
+  const interval = key === "ap" ? {low: row.low, high: row.high} : {};
+  return {score: row[key], ...interval, ...series};
+}
+
+function renderFeatureOverviews(primary, compare) {
+  const familyFilter = $("feature-family").value;
+  const entries = new Map();
+  for (const entry of data.catalog) {
+    if (familyFilter !== "all" && entry.family !== familyFilter) continue;
+    if (!entries.has(entry.family)) entries.set(entry.family, []);
+    entries.get(entry.family).push(entry);
+  }
+  const figures = [...entries].map(([family, configurations]) => {
+    const report = family === "Report classifier";
+    const extension = family === "Ensemble extensions";
+    const runRows = entry => family === "Feature engineering"
+      ? entry.metrics.filter(row => row.run === "Feature experiment") : entry.metrics;
+    const modelNames = [...new Set(configurations.flatMap(entry => runRows(entry).map(row => row.model)))];
+    const validationNames = [...new Set(configurations.flatMap(entry => entry.metrics
+      .filter(row => row.sample === "Validation").map(row => row.model)))];
+    const choices = report ? [
+      ["test", "Test · Random Forest"],
+      ...validationNames.map(model => [model, "Validation · " + model])
+    ] : extension ? [
+      ["ap", "2026 test"], ["validation", "2025 validation"], ["v2024", "2024 validation"]
+    ] : modelNames.map(model => [model, model]);
+    const preferred = overviewChoices.get(family) ?? (report ? "test" : extension ? "ap"
+      : family === "Final model" ? "Ensemble" : "Random forest");
+
+    const figure = element("article");
+    const header = element("div", "feature-chart-head");
+    const heading = element("div");
+    const subtitle = element("p");
+    heading.append(element("h3", "", family), subtitle);
+    header.append(heading);
+    const control = element("label", "field", report ? "Split and model" : extension ? "Split" : "Model");
+    const select = element("select");
+    select.setAttribute("aria-label", family + " " + control.textContent.toLowerCase());
+    populate(select, choices, preferred);
+    control.append(select);
+    if (choices.length > 1) header.append(control);
+    const key = element("div", "legend");
+    const chart = featureChart(family + " feature-set comparison");
+
+    function drawOverview() {
+      const selected = select.value;
+      const testAP = !report && (!extension || selected === "ap");
+      subtitle.textContent = (report ? "Macro-F1" : (testAP ? "2026 test PR-AUC" : "Validation PR-AUC")) +
+        " · " + configurations.length + " configurations";
+      const groups = configurations.map(entry => {
+        const row = report ? entry.metrics.find(item => selected === "test"
+          ? item.sample === "Test" : item.sample === "Validation" && item.model === selected)
+          : extension ? entry.metrics[0] : runRows(entry).find(item => item.model === selected);
+        const partner = entry.fields.includes("Crash With") || entry.fields.includes("Crash With group");
+        return {
+          name: entry.name, note: entry.fields.length + " fields", featured: entry === primary || entry === compare,
+          series: [scoreSeries(row, report ? "f1" : extension ? selected : "ap", {
+            color: colors[Number(partner)], square: partner, label: partnerLabel(partner)
+          })]
+        };
+      });
+      const keys = [[partnerLabel(false), "circle", colors[0]], [partnerLabel(true), "square", colors[1]]];
+      if (testAP) keys.push(["Baseline " + precision(baseline), "baseline"]);
+      if (groups.some(group => group.series.some(series => series.low !== undefined))) {
+        keys.push(["95% bootstrap interval", "interval", colors[0]]);
+      }
+      legend(key, keys);
+      featurePlot(chart, groups, testAP, !report);
+    }
+
+    select.addEventListener("change", () => { overviewChoices.set(family, select.value); drawOverview(); });
+    figure.append(header, key, chart);
+    drawOverview();
+    return figure;
+  });
+  $("feature-overviews").replaceChildren(...figures);
+}
+
 function featureMetrics(entry) {
   const node = element("article");
   const headings = [
@@ -205,10 +299,63 @@ function featureMetrics(entry) {
       return key === "low" ? precision(row.low) + "–" + precision(row.high) : precision(row[key]);
     })
   ]);
-  node.append(element("h3", "", entry.name), table(
+  const report = entry.family === "Report classifier";
+  const extension = entry.family === "Ensemble extensions";
+  const charts = headings.filter(([key]) => key !== "low" && (!extension || key === "ap"));
+  const header = element("div", "feature-chart-head");
+  const heading = element("div");
+  const subtitle = element("p");
+  heading.append(element("h3", "", entry.name), subtitle);
+  header.append(heading);
+  const field = element("label", "field", "Metric");
+  const select = element("select");
+  select.setAttribute("aria-label", entry.name + " metric");
+  populate(select, charts, report ? "f1" : "ap");
+  field.append(select);
+  if (charts.length > 1) header.append(field);
+  const key = element("div", "legend");
+  const chart = featureChart(entry.name + " performance");
+
+  function drawConfiguration() {
+    const metric = select.value;
+    const testAP = metric === "ap" && !report && !extension;
+    subtitle.textContent = extension ? "Average precision across evaluation splits"
+      : charts.find(([id]) => id === metric)[1];
+    const rows = entry.metrics.filter(row => row[metric] !== undefined);
+    const groups = extension ? [
+      {name: "2024 validation", series: [scoreSeries(rows[0], "v2024")]},
+      {name: "2025 validation", series: [scoreSeries(rows[0], "validation")]},
+      {name: "2026 test", series: [scoreSeries(rows[0], "ap", {color: colors[1], square: true})]}
+    ] : [...new Set(rows.map(row => row.model))].map(model => ({
+      name: model, featured: model === "Ensemble",
+      series: rows.filter(row => row.model === model).map(row => {
+        const secondary = row.sample === "Test" || row.run === "Core injury models";
+        return scoreSeries(row, metric, {label: row.run || row.sample, color: colors[Number(secondary)], square: secondary});
+      })
+    }));
+    const keys = [];
+    if (testAP) keys.push(["Baseline " + precision(baseline), "baseline"]);
+    if (rows.some(row => row[metric] !== undefined && metric === "ap" && row.low !== undefined)) {
+      keys.push(["95% bootstrap interval", "interval", colors[0]]);
+    }
+    if (report && metric === "f1") keys.push(["Validation", "circle", colors[0]], ["Test", "square", colors[1]]);
+    if (hasRun) {
+      if (rows.some(row => row.run === "Feature experiment")) keys.push(["Feature experiment", "circle", colors[0]]);
+      if (rows.some(row => row.run === "Core injury models")) keys.push(["Core injury models", "square", colors[1]]);
+    }
+    key.hidden = keys.length === 0;
+    legend(key, keys);
+    featurePlot(chart, groups, testAP, !report && ["ap", "validation", "v2024"].includes(metric));
+  }
+
+  select.addEventListener("change", drawConfiguration);
+  const details = element("details");
+  details.append(element("summary", "", "Exact values"), table(
     ["Model", hasRun ? "Experiment" : "Split", ...headings.map(([, label]) => label)],
     values
   ));
+  node.append(header, key, chart, details);
+  drawConfiguration();
   return node;
 }
 
@@ -216,6 +363,7 @@ function renderCatalog(updateLocation = false) {
   const primary = catalogById.get($("feature-select").value);
   const secondary = catalogById.get($("feature-compare").value);
   const compare = secondary?.id !== primary.id ? secondary : null;
+  renderFeatureOverviews(primary, compare);
   $("feature-fields").replaceChildren(describeFields(primary, compare), ...(compare ? [describeFields(compare, primary)] : []));
   $("feature-performance").replaceChildren(featureMetrics(primary), ...(compare ? [featureMetrics(compare)] : []));
   if (updateLocation) history.replaceState(null, "", "#features/" + primary.id + (compare ? "/" + compare.id : ""));

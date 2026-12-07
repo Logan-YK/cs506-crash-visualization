@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Explore the CS 506 results for injury prediction in reported automated driving system crashes.">
   <title>Automated-Vehicle Crash Analysis | CS 506</title>
-  <link rel="stylesheet" href="./assets/site.css">
-  <script defer src="./assets/site.js"></script>
+  <link rel="stylesheet" href="./assets/site.css?v=2">
+  <script defer src="./assets/site.js?v=2"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -67,7 +67,7 @@
     <section id="features" class="view" hidden>
       <header class="page-head">
         <h1>Feature catalog</h1>
-        <p>Inspect the exact inputs and reported metrics for every exported feature configuration.</p>
+        <p>Compare feature sets across experiments and inspect the inputs and scores for any configuration.</p>
       </header>
       <article class="surface">
         <div class="controls">
@@ -81,6 +81,10 @@
             <select id="feature-compare"></select>
           </label>
         </div>
+        <div id="feature-overviews" class="feature-overviews"></div>
+      </article>
+      <article class="surface">
+        <h2>Selected configurations</h2>
         <div id="feature-fields" class="feature-columns" aria-live="polite"></div>
         <p class="caption">Counts describe input fields before encoding. Crash With group is the grouped input used in the final ensemble.</p>
         <div id="feature-performance" class="feature-performance"></div>
