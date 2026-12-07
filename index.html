@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore the CS 506 results for injury prediction in reported automated driving system crashes.">
+  <title>Automated-Vehicle Crash Analysis | CS 506</title>
+  <link rel="stylesheet" href="./assets/site.css">
+  <script defer src="./assets/site.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="site-width top-inner">
+      <a class="brand" href="#results"><span class="brand-mark" aria-hidden="true"></span>CS 506 Crash Analysis</a>
+      <a class="source" id="project-source" href="https://github.com/Justin0136/CS506-Project">Team repository</a>
+    </div>
+  </header>
+  <nav class="navigation" aria-label="Results sections">
+    <div class="site-width nav-inner">
+      <a href="#results" aria-current="page">Final results</a>
+      <a href="#features">Feature catalog</a>
+      <a href="#thresholds">Thresholds</a>
+      <a href="#explore">Crash data</a>
+      <a href="#classifier">ADS vs. Level 2</a>
+    </div>
+  </nav>
+  <main id="main" class="site-width">
+    <p id="load-status" role="status">Loading project results…</p>
+    <section id="results" class="view" hidden>
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">NHTSA Standing General Order · 2026 test set</p>
+          <h1>What makes automated-vehicle crashes severe?</h1>
+          <p>Explore how crash conditions help rank reported ADS crashes by likelihood of injury.</p>
+          <div class="actions">
+            <a class="button primary" href="#features">Explore feature sets</a>
+            <a class="button secondary" href="#thresholds">View prediction errors</a>
+          </div>
+        </div>
+        <div class="hero-results" aria-label="Final ensemble results">
+          <p class="eyebrow">Final rank ensemble</p>
+          <div id="headline-results"></div>
+          <p id="test-sample" class="hero-context"></p>
+        </div>
+      </div>
+      <article class="surface">
+        <div class="section-head">
+          <div>
+            <h2>Compare models on the final features</h2>
+            <p>2026 test average precision (PR-AUC) and 95% bootstrap intervals</p>
+          </div>
+          <label class="field">Crash partner
+            <select id="model-partner">
+              <option value="both">Compare both</option>
+              <option value="without">Without crash partner</option>
+              <option value="with">With crash partner</option>
+            </select>
+          </label>
+        </div>
+        <div id="model-legend" class="legend"></div>
+        <div id="model-chart" class="track-chart" role="group" aria-label="Final model comparison" aria-live="polite"></div>
+        <p class="caption">Average precision measures how well the model ranks injury crashes above crashes without injury.</p>
+      </article>
+    </section>
+
+    <section id="features" class="view" hidden>
+      <header class="page-head">
+        <h1>Feature catalog</h1>
+        <p>Inspect the exact inputs and reported metrics for every exported feature configuration.</p>
+      </header>
+      <article class="surface">
+        <div class="controls">
+          <label class="field">Experiment
+            <select id="feature-family"></select>
+          </label>
+          <label class="field grow">Configuration
+            <select id="feature-select"></select>
+          </label>
+          <label class="field grow">Compare with
+            <select id="feature-compare"></select>
+          </label>
+        </div>
+        <div id="feature-fields" class="feature-columns" aria-live="polite"></div>
+        <p class="caption">Counts describe input fields before encoding. Crash With group is the grouped input used in the final ensemble.</p>
+        <div id="feature-performance" class="feature-performance"></div>
+      </article>
+    </section>
+
+    <section id="thresholds" class="view" hidden>
+      <header class="page-head">
+        <h1>Thresholds and prediction errors</h1>
+        <p>A threshold sets the model score required to flag a crash for review.</p>
+      </header>
+      <article class="surface">
+        <div class="section-head">
+          <div>
+            <h2>Test-set operating point</h2>
+            <p id="threshold-info"></p>
+          </div>
+          <label class="field wide">Model and features
+            <select id="threshold-model"></select>
+          </label>
+        </div>
+        <div id="threshold-controls" class="slider-controls" hidden>
+          <label class="field grow" for="threshold-range">Model score threshold <output id="threshold-value"></output>
+            <input id="threshold-range" type="range" min="0" max="1" step="any">
+          </label>
+          <button class="button secondary" id="threshold-reset" type="button">Use validation threshold</button>
+        </div>
+        <div id="threshold-stats" class="summary-grid" aria-live="polite"></div>
+        <div class="threshold-body">
+          <div id="pr-chart" class="svg-holder" hidden></div>
+          <div id="confusion"></div>
+        </div>
+      </article>
+      <details class="surface details">
+        <summary>Compare at the same recall target</summary>
+        <p class="caption">For models with exported scores, each cutoff flags the fewest crashes needed to reach at least the target. Tied scores can put a model just above the target.</p>
+        <div class="controls">
+          <label class="field">Target recall
+            <select id="recall-target">
+              <option value=".8">80%</option>
+              <option value=".9" selected>90%</option>
+              <option value=".95">95%</option>
+            </select>
+          </label>
+          <label class="field grow">First model
+            <select id="recall-a"></select>
+          </label>
+          <label class="field grow">Second model
+            <select id="recall-b"></select>
+          </label>
+        </div>
+        <div id="recall-results" aria-live="polite"></div>
+      </details>
+    </section>
+
+    <section id="explore" class="view" hidden>
+      <header class="page-head">
+        <h1>Explore reported crashes</h1>
+        <p>Browse observed injury proportions and crash report counts. Counts reflect the reporting rules and fleet exposure.</p>
+      </header>
+      <article class="surface">
+        <div class="section-head">
+          <div>
+            <h2 id="eda-title">Injury proportion by crash condition</h2>
+            <p id="eda-context"></p>
+          </div>
+          <label class="field wide">View
+            <select id="eda-select"></select>
+          </label>
+        </div>
+        <div id="eda-legend" class="legend"></div>
+        <div id="eda-tracks" class="track-chart" role="group" aria-label="Injury proportions" aria-live="polite"></div>
+        <div id="eda-timeline" class="svg-holder" hidden></div>
+        <p id="eda-note" class="caption"></p>
+      </article>
+    </section>
+
+    <section id="classifier" class="view" hidden>
+      <header class="page-head">
+        <h1>ADS vs. Level 2 reports</h1>
+        <p>A separate classifier distinguishes the source of a crash report. Level 2 is the positive class for PR-AUC.</p>
+      </header>
+      <article class="surface">
+        <div class="section-head">
+          <div>
+            <h2>Validation-set model comparison</h2>
+            <p>Macro-F1 gives equal weight to the ADS and Level 2 classes.</p>
+          </div>
+          <label class="field">Test detail
+            <select id="classifier-partner">
+              <option value="without">Without crash partner</option>
+              <option value="with">With crash partner</option>
+            </select>
+          </label>
+        </div>
+        <div id="classifier-legend" class="legend"></div>
+        <div id="classifier-chart" class="track-chart" role="group" aria-label="Report classifier validation scores"></div>
+        <div id="classifier-results" aria-live="polite"></div>
+        <a class="inside-link" href="#features/classifier-without">View the classifier inputs</a>
+      </article>
+    </section>
+  </main>
+  <footer class="site-width footer">
+    <span>CS 506 · Fall 2026</span>
+    <span>Emily Xu, Justin Shi, Yangkai Zhou, and Matthew Chen</span>
+  </footer>
+</body>
+</html>
